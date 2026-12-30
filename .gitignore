@@ -1,0 +1,6 @@
+.vercel
+node_modules
+gate-secret.txt
+*.tgz
+.env
+.env.*
