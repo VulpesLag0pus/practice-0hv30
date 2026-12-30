@@ -1,15 +1,18 @@
-import { put, list, get } from '@vercel/blob';
+import { put, list, get, del } from '@vercel/blob';
 
 // Feedback on quiz questions. The Blob store is PRIVATE.
-//   POST  (form-encoded or JSON {q, text})  -> stores one item in Vercel Blob.
-//         Only gated-in users pass: the request must carry the invite cookie.
-//   GET   ?token=<FEEDBACK_READ_TOKEN or GATE_SECRET>  -> returns all items as JSON.
-//         The daily question job uses this to read feedback over HTTPS.
+//   POST   (form-encoded or JSON {q, text})  -> stores one item in Vercel Blob.
+//          Only gated-in users pass: the request must carry the invite cookie.
+//   GET    ?token=<FEEDBACK_READ_TOKEN or GATE_SECRET>
+//          -> returns all items as JSON { count, items:[{q,text,ts,path}] }.
+//   DELETE ?token=...&path=<item path>  -> removes one item (after the job
+//          has processed it). The daily question job uses GET then DELETE.
 // The invite gate in middleware.js lets /api/ paths through; auth happens here.
 
 export default async function handler(req, res) {
  try {
   const SECRET = process.env.GATE_SECRET || '';
+  const READ = process.env.FEEDBACK_READ_TOKEN || SECRET;
 
   if (req.method === 'POST') {
     const cookie = req.headers.cookie || '';
@@ -36,7 +39,6 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const READ = process.env.FEEDBACK_READ_TOKEN || SECRET;
     const token = (req.query && req.query.token) || '';
     if (!READ || token !== READ) return res.status(401).json({ error: 'no access' });
 
@@ -48,7 +50,9 @@ export default async function handler(req, res) {
         try {
           const g = await get(b.pathname, { access: 'private', useCache: false });
           if (g && g.statusCode === 200 && g.stream) {
-            items.push(await new Response(g.stream).json());
+            const item = await new Response(g.stream).json();
+            item.path = b.pathname;
+            items.push(item);
           }
         } catch { /* skip a bad blob */ }
       }
@@ -58,9 +62,21 @@ export default async function handler(req, res) {
     return res.status(200).json({ count: items.length, items });
   }
 
-  res.setHeader('Allow', 'GET, POST');
+  if (req.method === 'DELETE') {
+    const token = (req.query && req.query.token) || '';
+    if (!READ || token !== READ) return res.status(401).json({ error: 'no access' });
+    const path = (req.query && req.query.path) || '';
+    if (!path || !String(path).startsWith('feedback/')) {
+      return res.status(400).json({ error: 'bad path' });
+    }
+    await del(String(path));
+    return res.status(200).json({ ok: true, deleted: path });
+  }
+
+  res.setHeader('Allow', 'GET, POST, DELETE');
   return res.status(405).json({ error: 'method not allowed' });
  } catch (e) {
-  return res.status(500).json({ error: 'server', detail: String(e && e.message || e) });
+  console.error('feedback error', e);
+  return res.status(500).json({ error: 'server error' });
  }
 }
