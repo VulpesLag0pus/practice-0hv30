@@ -1,18 +1,23 @@
+import { createHash } from 'node:crypto';
 import { put, list, get, del } from '@vercel/blob';
+
+// SHA-256 of the job's random 256-bit read token. The token itself is only on the owner's Mac.
+const READ_HASH = 'ddd54aaf05d256ba31461d8feefd0726bf08e9f4150f1f284c2dd085f4c3a959';
+const mayRead = req => createHash('sha256')
+  .update(String(req.headers.authorization || '').replace(/^Bearer /, '')).digest('hex') === READ_HASH;
 
 // Feedback on quiz questions. The Blob store is PRIVATE.
 //   POST   (form-encoded or JSON {q, text})  -> stores one item in Vercel Blob.
 //          Only gated-in users pass: the request must carry the invite cookie.
-//   GET    ?token=<FEEDBACK_READ_TOKEN or GATE_SECRET>
+//   GET    with header Authorization: Bearer <read token>
 //          -> returns all items as JSON { count, items:[{q,text,ts,path}] }.
-//   DELETE ?token=...&path=<item path>  -> removes one item (after the job
+//   DELETE ?path=<item path>, same header  -> removes one item (after the job
 //          has processed it). The daily question job uses GET then DELETE.
 // The invite gate in middleware.js lets /api/ paths through; auth happens here.
 
 export default async function handler(req, res) {
  try {
   const SECRET = process.env.GATE_SECRET || '';
-  const READ = process.env.FEEDBACK_READ_TOKEN || SECRET;
 
   if (req.method === 'POST') {
     const cookie = req.headers.cookie || '';
@@ -39,8 +44,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const token = (req.query && req.query.token) || '';
-    if (!READ || token !== READ) return res.status(401).json({ error: 'no access' });
+    if (!mayRead(req)) return res.status(401).json({ error: 'no access' });
 
     const items = [];
     let cursor;
@@ -63,8 +67,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'DELETE') {
-    const token = (req.query && req.query.token) || '';
-    if (!READ || token !== READ) return res.status(401).json({ error: 'no access' });
+    if (!mayRead(req)) return res.status(401).json({ error: 'no access' });
     const path = (req.query && req.query.path) || '';
     if (!path || !String(path).startsWith('feedback/')) {
       return res.status(400).json({ error: 'bad path' });
