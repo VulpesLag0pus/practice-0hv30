@@ -1,6 +1,6 @@
-import { put, list } from '@vercel/blob';
+import { put, list, get } from '@vercel/blob';
 
-// Feedback on quiz questions.
+// Feedback on quiz questions. The Blob store is PRIVATE.
 //   POST  (form-encoded or JSON {q, text})  -> stores one item in Vercel Blob.
 //         Only gated-in users pass: the request must carry the invite cookie.
 //   GET   ?token=<FEEDBACK_READ_TOKEN or GATE_SECRET>  -> returns all items as JSON.
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
 
     const name = `feedback/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`;
     await put(name, JSON.stringify({ q, text, ts: new Date().toISOString() }), {
-      access: 'public', contentType: 'application/json', addRandomSuffix: false,
+      access: 'private', contentType: 'application/json', addRandomSuffix: false,
     });
     return res.status(200).json({ ok: true });
   }
@@ -46,11 +46,13 @@ export default async function handler(req, res) {
       const r = await list({ prefix: 'feedback/', cursor, limit: 1000 });
       for (const b of r.blobs) {
         try {
-          const c = await fetch(b.url);
-          if (c.ok) items.push(await c.json());
+          const g = await get(b.pathname, { access: 'private', useCache: false });
+          if (g && g.statusCode === 200 && g.stream) {
+            items.push(await new Response(g.stream).json());
+          }
         } catch { /* skip a bad blob */ }
       }
-      cursor = r.cursor;
+      cursor = r.hasMore ? r.cursor : undefined;
     } while (cursor);
     items.sort((a, b) => (a.ts < b.ts ? -1 : 1));
     return res.status(200).json({ count: items.length, items });
