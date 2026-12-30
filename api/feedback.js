@@ -8,6 +8,7 @@ import { put, list } from '@vercel/blob';
 // The invite gate in middleware.js lets /api/ paths through; auth happens here.
 
 export default async function handler(req, res) {
+ try {
   const SECRET = process.env.GATE_SECRET || '';
 
   if (req.method === 'POST') {
@@ -57,4 +58,7 @@ export default async function handler(req, res) {
 
   res.setHeader('Allow', 'GET, POST');
   return res.status(405).json({ error: 'method not allowed' });
+ } catch (e) {
+  return res.status(500).json({ error: 'server', detail: String(e && e.message || e) });
+ }
 }
