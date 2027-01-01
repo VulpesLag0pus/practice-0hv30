@@ -253,7 +253,7 @@ function askBox(q,lecture){
     if(ask.length<3){ msg.textContent='Write your question first.'; return; }
     send.disabled=true; msg.textContent='Thinking...';
     try {
-      const r=await fetch('/api/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({material,ask,before})});
+      const r=await fetch('/api/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({material,source:q.source,ask,before})});
       if(r.ok){ const {answer}=await r.json(); before.push([ask,answer]); log.append(el('p',{},el('strong',{},ask)), el('p',{style:'white-space:pre-wrap'},answer)); t.value=''; msg.textContent=''; }
       else msg.textContent=r.status===429?'There are many questions now. Try again later.':'This did not work. Try again.';
     } catch(e){ msg.textContent='There is no connection. Try again.'; }
