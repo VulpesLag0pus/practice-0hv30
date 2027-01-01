@@ -217,16 +217,25 @@ function remark(q){
   if(!location.protocol.startsWith('http')) return box;
   const open=el('button',{className:'link',onclick:()=>{
     const t=el('textarea',{maxLength:500,rows:3,placeholder:'For example: two answers are correct, because ...'}), msg=el('p',{className:'soft small','aria-live':'polite'});
-    const send=el('button',{onclick:async()=>{
+    const post=async()=>{
+      if(send.disabled) return;
       if(t.value.trim().length<5){ msg.textContent='Write a few words about the problem.'; return; }
       send.disabled=true; msg.textContent='';
       try {
         const r=await fetch('/api/feedback',{method:'POST',body:new URLSearchParams({q:q.q,text:t.value})});
-        if(r.ok){ box.replaceChildren(el('p',{className:'soft small'},'Thank you. An AI looks at this question again.')); return; }
+        if(r.ok){ box.replaceChildren(el('p',{className:'soft small'},'Thank you. An AI looks at this question again.')); return true; }
         msg.textContent=r.status===429?'You sent many remarks. Try again in an hour.':'This did not work. Reload the page and try again.';
       } catch(e){ msg.textContent='There is no connection. Try again.'; }
       send.disabled=false;
-    }},'Send');
+    };
+    const send=el('button',{onclick:post},'Send');
+    // Enter saves the remark, then goes to the next question (not if the save fails). Shift+Enter: new line.
+    t.addEventListener('keydown',async e=>{
+      if(e.key!=='Enter'||e.shiftKey||e.isComposing) return;
+      e.preventDefault(); e.stopPropagation();
+      const next=run&&run.next;
+      if(await post() && next && run && run.next===next) next();
+    });
     box.replaceChildren(el('label',{},'What is wrong with this question?',t), el('p',{className:'soft small'},'Online AI models read this text. Do not write names or private things.'), msg, send); t.focus();
   }},'Something wrong with this question?');
   box.append(open); return box;
@@ -283,7 +292,7 @@ addEventListener('keydown',e=>{
   if(!run||!run.open||e.metaKey||e.ctrlKey||e.altKey||e.repeat) return;
   const k='abcd'.indexOf(e.key.toLowerCase()), n='1234'.indexOf(e.key);
   if(e.key.length===1 && (k>=0||n>=0)) run.open(k>=0?k:n);
-  else if(e.key==='Enter' && run.next && e.target.tagName!=='BUTTON'){ e.preventDefault(); run.next(); }
+  else if(e.key==='Enter' && run.next && e.target.tagName!=='BUTTON' && e.target.tagName!=='TEXTAREA'){ e.preventDefault(); run.next(); }
 });
 
 function result(){
