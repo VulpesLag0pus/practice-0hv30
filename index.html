@@ -241,6 +241,30 @@ function remark(q){
   box.append(open); return box;
 }
 
+// Only on the site: questions about what this question is about. Only our own question and explanations are sent.
+function askBox(q,lecture){
+  if(!location.protocol.startsWith('http')) return null;
+  const x=explain(q,lecture), before=[], log=el('div',{'aria-live':'polite'}), msg=el('p',{className:'soft small','aria-live':'polite'});
+  const material=[`Topic: ${q.topic}`, x.topic, `Question: ${q.q}`, `Correct answer: ${q.right}`, `Why: ${q.why}`,
+    ...q.wrong.map(a=>`Wrong answer: ${a}. ${whyNot(q,a)||''}`), ...[...x.own,...x.other].map(t=>`${t.term}: ${t.text}`)].filter(Boolean).join('\n');
+  const t=el('textarea',{maxLength:500,rows:2,placeholder:'For example: can you give an example?'});
+  const post=async()=>{
+    const ask=t.value.trim(); if(send.disabled) return;
+    if(ask.length<3){ msg.textContent='Write your question first.'; return; }
+    send.disabled=true; msg.textContent='Thinking...';
+    try {
+      const r=await fetch('/api/ask',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({material,ask,before})});
+      if(r.ok){ const {answer}=await r.json(); before.push([ask,answer]); log.append(el('p',{},el('strong',{},ask)), el('p',{style:'white-space:pre-wrap'},answer)); t.value=''; msg.textContent=''; }
+      else msg.textContent=r.status===429?'There are many questions now. Try again later.':'This did not work. Try again.';
+    } catch(e){ msg.textContent='There is no connection. Try again.'; }
+    send.disabled=false;
+  };
+  const send=el('button',{onclick:post},'Ask');
+  t.addEventListener('keydown',e=>{ if(e.key!=='Enter'||e.shiftKey||e.isComposing) return; e.preventDefault(); e.stopPropagation(); post(); });
+  return el('div',{style:'margin-top:16px'}, log, el('label',{},'Ask about this material',t),
+    el('p',{className:'soft small'},'An AI answers, and it can be wrong. Do not write private things.'), msg, send);
+}
+
 function start(qs,title){ run={title,i:0,good:0,missed:[],qs:shuffle(qs).map(q=>({q,answers:shuffle([q.right,...q.wrong]),picked:null})),open:null,next:null}; saveRun(); ask(); }
 function saveRun(){ if(run){ saved.run={title:run.title,i:run.i,good:run.good,missed:run.missed,qs:run.qs.map(it=>({q:it.q,answers:it.answers,picked:it.picked}))}; save(); } }
 function clearRun(){ if(saved.run){ delete saved.run; save(); } }
@@ -265,7 +289,7 @@ function ask(){
     const go = el('button',{className:'main',onclick:()=>r.next()}, r.i+1<r.qs.length?'Next question':'See my result');
     after.replaceChildren(el('div',{className:'why'},
       el('p',{},el('strong',{},ok?'Correct. ':'Not correct. '),q.why),
-      el('p',{className:'soft small'},`Source: ${q.source}`), go, remark(q)));
+      el('p',{className:'soft small'},`Source: ${q.source}`), go, askBox(q), remark(q)));
     more.replaceChildren(moreBox(q));
     go.focus({preventScroll:true}); go.scrollIntoView({block:'nearest'});
   }
