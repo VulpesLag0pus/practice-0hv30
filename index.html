@@ -297,7 +297,16 @@ function ask(){
     if(it.picked!=null) return;
     const ok = answers[k]===q.right;
     it.picked=k;
-    if(ok) r.good++; else r.missed.push({q,mine:answers[k]});
+    if(ok) r.good++; else {
+      r.missed.push({q,mine:answers[k]});
+      const makeRepeat = () => ({q,answers:shuffle([q.right,...q.wrong]),picked:null});
+      const rem1 = r.qs.length - (r.i + 1);
+      const pos1 = r.i + 1 + Math.min(rem1, Math.max(2, Math.floor(rem1 / 3) + 1));
+      r.qs.splice(pos1, 0, makeRepeat());
+      const rem2 = r.qs.length - (r.i + 1);
+      const pos2 = r.i + 1 + Math.min(rem2, Math.max(pos1 - r.i + 2, Math.floor(rem2 * 2 / 3) + 1));
+      r.qs.splice(pos2, 0, makeRepeat());
+    }
     saved.done[norm(q.q)] = ok?1:0; saveRun();
     reveal(k);
   }
@@ -326,7 +335,10 @@ function result(){
     el('div',{className:'big'},total?`${Math.round(100*r.good/total)}%`:'0%'),
     el('p',{},`${r.good} of ${total} correct.`),
     el('div',{className:'row'},
-      r.missed.length>0 && el('button',{className:'main',onclick:()=>start(r.missed.map(m=>m.q),'My mistakes')},'Practise these mistakes'),
+      r.missed.length>0 && el('button',{className:'main',onclick:()=>{
+        const seen=new Set(), unique=r.missed.map(m=>m.q).filter(q=>{ const k=norm(q.q); if(seen.has(k)) return false; seen.add(k); return true; });
+        start(unique,'My mistakes');
+      }},'Practise these mistakes'),
       el('button',{className:r.missed.length?'':'main',onclick:home},'Choose a lecture')),
     r.missed.length>0 && el('h2',{},'Your mistakes'),
     ...r.missed.map(m=>el('div',{className:'miss'},
